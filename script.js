@@ -7,6 +7,9 @@ const chatForm = document.getElementById("chatForm");
 const chatWindow = document.getElementById("chatWindow");
 const selectedProductsList = document.getElementById("selectedProductsList");
 const clearSelectedProductsButton = document.getElementById("clearSelectedProducts");
+const generateRoutineButton = document.getElementById("generateRoutine");
+const sendButton = document.getElementById("sendBtn");
+const userInput = document.getElementById("userInput");
 const productModal = document.getElementById("productModal");
 const modalProductDetails = document.getElementById("modalProductDetails");
 const closeProductModalButton = document.getElementById("closeProductModal");
@@ -18,6 +21,8 @@ let allProducts = null;
 let productsPromise = null;
 let savedProductsRestored = false;
 let modalTrigger = null;
+let conversationMessages = [];
+let isResponseLoading = false;
 
 /* Reset these controls even if the browser restores their previous form values. */
 categoryFilter.selectedIndex = 0;
@@ -190,6 +195,10 @@ function displayProducts(products, searchTerm = "") {
 /* Show each selected product and its remove button. */
 function displaySelectedProducts() {
   selectedProductsList.innerHTML = "";
+
+  // Hide "Clear All" when the selected-products list is empty.
+  clearSelectedProductsButton.hidden = selectedProducts.size === 0;
+  updateGenerateRoutineButton();
 
   selectedProducts.forEach((product) => {
     const listItem = document.createElement("li");
@@ -438,11 +447,189 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-/* Chat form submission handler - placeholder for OpenAI integration */
-chatForm.addEventListener("submit", (e) => {
-  e.preventDefault();
+/* Keep send disabled until the user enters a non-whitespace message. */
+function updateSendButton() {
+  sendButton.disabled = isResponseLoading || userInput.value.trim() === "";
+}
 
-  chatWindow.innerHTML = "Connect to the OpenAI API for a response!";
+/* Prevent routine generation while a response is loading. */
+function updateGenerateRoutineButton() {
+  generateRoutineButton.disabled =
+    isResponseLoading || selectedProducts.size === 0;
+}
+
+/* Disable both actions while an AI response is being received. */
+function setResponseLoading(isLoading) {
+  isResponseLoading = isLoading;
+  updateSendButton();
+  updateGenerateRoutineButton();
+}
+
+userInput.addEventListener("input", updateSendButton);
+updateSendButton();
+updateGenerateRoutineButton();
+
+/* Add a rounded chat bubble and keep it aligned by message role. */
+function addChatBubble(role, text) {
+  const bubble = document.createElement("div");
+  bubble.className = `chat-bubble ${role === "user" ? "user-bubble" : "assistant-bubble"}`;
+  bubble.textContent = text;
+  chatWindow.appendChild(bubble);
+  chatWindow.scrollTop = chatWindow.scrollHeight;
+  return bubble;
+}
+
+/* Show the loading gif inside an assistant bubble while waiting. */
+function addLoadingBubble() {
+  const bubble = document.createElement("div");
+  bubble.className = "chat-bubble assistant-bubble loading-bubble";
+
+  const loadingImage = document.createElement("img");
+  loadingImage.src = "img/loading.gif";
+  loadingImage.alt = "Loading";
+  loadingImage.className = "loading-gif";
+
+  bubble.appendChild(loadingImage);
+  chatWindow.appendChild(bubble);
+  chatWindow.scrollTop = chatWindow.scrollHeight;
+  return bubble;
+}
+
+/* Send the full conversation to the secure Cloudflare Worker. */
+async function sendToChatWorker() {
+  const response = await fetch(
+    "https://loreal-chatbot-api.ducreay.workers.dev",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: conversationMessages }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error("The routine assistant could not be reached.");
+  }
+
+  const data = await response.json();
+
+  if (!data.choices || !data.choices[0] || !data.choices[0].message) {
+    throw new Error("The routine assistant returned an invalid response.");
+  }
+
+  return data.choices[0].message.content;
+}
+
+/* Create a product-only system prompt with selected and catalog context. */
+async function createConversationPrompt() {
+  allProducts = await getProducts();
+
+  const selectedProductDetails = Array.from(selectedProducts.values()).map(
+    (product) => ({
+      brand: product.brand,
+      name: product.name,
+      category: product.category,
+      description: product.description,
+    })
+  );
+  const catalogDetails = allProducts.map((product) => ({
+    brand: product.brand,
+    name: product.name,
+    category: product.category,
+    description: product.description,
+  }));
+
+  return [
+    {
+      role: "system",
+      content:
+        "You are a L'Oréal beauty and product advisor. Only discuss L'Oréal products and product-related routines, ingredients, usage, compatibility, and skin or hair care. Politely redirect unrelated questions. Use the selected products first, but you may also recommend products from the catalog. " +
+        `Selected products: ${JSON.stringify(selectedProductDetails)}. ` +
+        `L'Oréal catalog: ${JSON.stringify(catalogDetails)}.`,
+    },
+  ];
+}
+
+/* Generate a routine from the selected products and reset chat history. */
+generateRoutineButton.addEventListener("click", async () => {
+  if (selectedProducts.size === 0 || isResponseLoading) {
+    return;
+  }
+
+  setResponseLoading(true);
+  chatWindow.innerHTML = "";
+  const loadingBubble = addLoadingBubble();
+
+  try {
+    // Starting a routine clears old follow-up history and begins a fresh prompt.
+    conversationMessages = await createConversationPrompt();
+
+    const selectedProductNames = Array.from(selectedProducts.values())
+      .map((product) => product.name)
+      .join(", ");
+    const userPrompt =
+      `Build a personalized L'Oréal beauty routine using these selected products: ${selectedProductNames}. ` +
+      "Explain the order of use and give concise, practical product instructions.";
+
+    conversationMessages.push({ role: "user", content: userPrompt });
+    const reply = await sendToChatWorker();
+    loadingBubble.textContent = reply;
+    conversationMessages.push({ role: "assistant", content: reply });
+  } catch (error) {
+    loadingBubble.textContent =
+      "Unable to generate a routine right now. Please try again.";
+    console.error(error);
+  } finally {
+    setResponseLoading(false);
+  }
+});
+
+/* Send follow-up questions with the saved conversation history. */
+chatForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const message = userInput.value.trim();
+
+  if (!message || isResponseLoading) {
+    updateSendButton();
+    return;
+  }
+
+  setResponseLoading(true);
+  userInput.value = "";
+
+  if (chatWindow.textContent.trim() === "Your selected product routine will show here!") {
+    chatWindow.innerHTML = "";
+  }
+
+  addChatBubble("user", message);
+
+  if (conversationMessages.length === 0) {
+    try {
+      conversationMessages = await createConversationPrompt();
+    } catch (error) {
+      addChatBubble(
+        "assistant",
+        "Unable to load the product catalog right now. Please try again."
+      );
+      console.error(error);
+      setResponseLoading(false);
+      return;
+    }
+  }
+
+  conversationMessages.push({ role: "user", content: message });
+  const loadingBubble = addLoadingBubble();
+
+  try {
+    const reply = await sendToChatWorker();
+    loadingBubble.textContent = reply;
+    conversationMessages.push({ role: "assistant", content: reply });
+  } catch (error) {
+    loadingBubble.textContent =
+      "Unable to answer that question right now. Please try again.";
+    console.error(error);
+  } finally {
+    setResponseLoading(false);
+  }
 });
 
 /* Restore selected products as soon as the catalog is available. */

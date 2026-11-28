@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>L'Oréal | Smart Routine &amp; Product Advisor</title>
+    <link rel="icon" type="image/png" href="img/loreal%20favicon.png" />
     <link
       href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;700&display=swap"
       rel="stylesheet"
@@ -65,12 +66,12 @@
       <div class="selected-products">
         <div class="selected-products-header">
           <h2>Selected Products</h2>
-          <button id="clearSelectedProducts" class="clear-all-btn" type="button">
+          <button id="clearSelectedProducts" class="clear-all-btn" type="button" hidden>
             Clear All
           </button>
         </div>
         <ul id="selectedProductsList"></ul>
-        <button id="generateRoutine" class="generate-btn">
+        <button id="generateRoutine" class="generate-btn" type="button" disabled>
           <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Routine
         </button>
       </div>
@@ -78,7 +79,9 @@
       <!------- Chat Area ------->
       <section class="chatbox">
         <h2>Let's Build Your Routine</h2>
-        <div id="chatWindow" class="chat-window"></div>
+        <div id="chatWindow" class="chat-window">
+          Your selected product routine will show here!
+        </div>
 
         <form id="chatForm" class="chat-form">
           <label for="userInput" class="visually-hidden">Message</label>
@@ -90,7 +93,7 @@
             autocomplete="off"
             required
           />
-          <button type="submit" id="sendBtn">
+          <button type="submit" id="sendBtn" disabled>
             <i class="fa-solid fa-paper-plane"></i>
             <span class="visually-hidden">Send</span>
           </button>
