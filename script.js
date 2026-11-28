@@ -607,6 +607,8 @@ async function sendToCloudflareWorker(conversationMessages) {
 // Set plain text for user bubbles and parsed bold text for AI bubbles
 function setChatBubbleText(bubble, role, text) {
   if (role === "assistant") {
+    // Loading bubbles use flex layout; normal messages need regular block text flow
+    bubble.classList.remove("loading-bubble");
     bubble.replaceChildren(...formatBoldMarkdown(text));
   } else {
     bubble.textContent = text;

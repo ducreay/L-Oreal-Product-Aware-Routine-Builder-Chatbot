@@ -129,6 +129,7 @@ body {
 }
 
 .chat-bubble {
+  display: block;
   max-width: 75%;
   margin-bottom: 12px;
   padding: 12px 16px;
