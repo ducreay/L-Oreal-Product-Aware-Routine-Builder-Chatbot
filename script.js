@@ -606,8 +606,11 @@ async function sendToCloudflareWorker(conversationMessages) {
 
 // Set plain text for user bubbles and parsed bold text for AI bubbles
 function setChatBubbleText(bubble, role, text) {
-  if (role === "assistant") bubble.innerHTML = formatBoldMarkdown(text);
-  else bubble.textContent = text;
+  if (role === "assistant") {
+    bubble.replaceChildren(...formatBoldMarkdown(text));
+  } else {
+    bubble.textContent = text;
+  }
 }
 
 // Add a rounded chat bubble and keep it aligned by message role
@@ -680,10 +683,37 @@ function keydownCloseProductModal(e) {
 
 // Miscellaneous / Helper Functions
 // ------------------------------------------------------------------------------------------------
-// Convert chatbot bold markdown into safe HTML
+// Convert chatbot bold markdown into safe text and strong elements
 function formatBoldMarkdown(text) {
-  const safeText = escapeHtml(String(text));
-  return safeText.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  // Create needed variable(s)
+  const elements = [];
+  const responseText = String(text);
+  let startIndex = 0;
+
+  // Parse for bold markdown
+  while (startIndex < responseText.length) {
+    const openingIndex = responseText.indexOf("**", startIndex);
+    if (openingIndex === -1) {
+      elements.push(document.createTextNode(responseText.slice(startIndex)));
+      break;
+    }
+
+    if (openingIndex > startIndex) elements.push(document.createTextNode(responseText.slice(startIndex, openingIndex)));
+
+    const closingIndex = responseText.indexOf("**", openingIndex + 2);
+    if (closingIndex === -1) {
+      elements.push(document.createTextNode(responseText.slice(openingIndex)));
+      break;
+    }
+
+    const strong = document.createElement("strong");
+    strong.textContent = responseText.slice(openingIndex + 2, closingIndex);
+    elements.push(strong);
+    startIndex = closingIndex + 2;
+  }
+
+  // Return HTML displayable text
+  return elements;
 }
 
 // Escapes HTML characters
